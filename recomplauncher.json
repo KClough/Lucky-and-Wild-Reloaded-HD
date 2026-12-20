@@ -1,0 +1,58 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "repo": "LUCKYnWILD/Lucky-and-Wild-Reloaded-HD",
+  "name": "Lucky & Wild Reloaded HD",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your arcade ROM set of Lucky & Wild (luckywld.zip, the MAME parent set).",
+      "help": "The same zip file MAME uses. Pick the zip itself, do not unpack it.",
+      "formats": [{ "type": "file", "extensions": ["zip"] }]
+    },
+    {
+      "id": "mcu",
+      "label": "The Namco C68 I/O chip ROM (namcoc68.zip, from a full MAME ROM set).",
+      "help": "It reads the wheel, pedals, guns and coins. It is usually next to luckywld.zip in a full MAME set.",
+      "formats": [{ "type": "file", "extensions": ["zip"] }]
+    }
+  ],
+  "start": {
+    "program": ["LuckyWild.exe"],
+    "args": ["--data={data}"]
+  },
+  "prepare": {
+    "program": ["LuckyWild.exe"],
+    "args": ["--prepare", "--game={input:game}", "--mcu={input:mcu}", "--data={data}"],
+    "label": "Building the game from your ROM",
+    "timeout": 1800,
+    "done": ["{data}/game/Play Lucky and Wild.exe", "{data}/game/build.ok"],
+    "keeps_copy": true
+  },
+  "saves": [
+    "{data}/game/nvram/luckywld.nv",
+    "{data}/game/LuckyWild.ini",
+    "{data}/game/controls.ini",
+    "{data}/game/states"
+  ],
+  "folders": {
+    "game": [{ "path": "{data}/game" }],
+    "logs": [{ "path": "{data}/game" }]
+  },
+  "actions": [
+    {
+      "id": "files",
+      "label": "Open Settings Folder",
+      "help": "LuckyWild.ini (picture, sound, guns, wheel) and controls.ini (keyboard) are here. Most settings can also be changed in the game with F1.",
+      "open": "game"
+    }
+  ],
+  "exit_codes": {
+    "3": "The game hasn't been set up yet. Press Set Up Again on its page and pick your luckywld.zip and namcoc68.zip."
+  },
+  "system": {
+    "windows": { "version": "10" },
+    "minimum": { "os": "Windows 10 or 11" },
+    "notes": "Setting the game up builds it on your PC. It needs Python 3; the C compiler (w64devkit) is downloaded automatically the first time."
+  }
+}
