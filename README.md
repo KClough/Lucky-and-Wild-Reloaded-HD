@@ -175,11 +175,14 @@ Strong) kicks on every shot and rumbles with crashes and explosions.
 - Sprite word 7, which Lucky & Wild sets on most sprites, isn't emulated (MAME doesn't know what it does
   either; it may be sprite-versus-road priority).
 
+## Contributing
+
+Issues and pull requests are welcome. Please never attach ROMs or anything made from them.
+
 ## Credit & thank you
 
 To MAME's developers, whose documentation of the Namco System 2 hardware made this possible; Karl Stenerud
 for Musashi; Aaron Giles for ymfm; and the SDL and w64devkit projects. See [NOTICE.md](NOTICE.md).
 
-## Contributing
+<img width="288" height="224" alt="LuckyandWildSunset" src="https://github.com/user-attachments/assets/9a8fb985-d177-41fd-8276-52a1641fd7ae" />
 
-Issues and pull requests are welcome. Please never attach ROMs or anything made from them.
