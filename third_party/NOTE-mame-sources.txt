@@ -1,0 +1,20 @@
+How the hardware model relates to MAME
+=======================================
+
+No MAME source code is included in this project. The Namco System 2 hardware (the board Lucky & Wild
+runs on) was written for this project in C, using these MAME files as the reference for how the
+hardware behaves. They are licensed BSD-3-Clause by their authors:
+
+  src/mame/namco/namcos2.cpp, namcos2.h, namcos2_m.cpp, namcos2_v.cpp  - K.Wilkins and others
+  src/mame/namco/namco_c116.cpp      - Alex W. Jackson
+  src/mame/namco/namco_c123tmap.cpp  - David Haywood, Phil Stroffolino
+  src/mame/namco/namco_c169roz.cpp   - David Haywood, Phil Stroffolino
+  src/mame/namco/namco_c45road.cpp   - Phil Stroffolino, Aaron Giles, Alex W. Jackson
+  src/mame/namco/namco_c148.cpp      - Angelo Salese
+  src/mame/namco/namco68.cpp         - David Haywood, K.Wilkins
+  src/mame/shared/namco_c355spr.cpp  - David Haywood, Phil Stroffolino, Bryan McPhail
+  src/devices/sound/c140.cpp         - R. Belmont (with cam900 and superctr)
+  src/devices/cpu/m6502/m740.cpp, m3745x.cpp - Olivier Galibert, R. Belmont
+
+BSD 3-Clause licence text: see LICENSE (the same terms), with the copyright holders above.
+The 6809 and M740 CPU cores in src/ were written for this project.
