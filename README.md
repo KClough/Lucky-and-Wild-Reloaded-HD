@@ -184,4 +184,5 @@ Issues and pull requests are welcome. Please never attach ROMs or anything made 
 To MAME's developers, whose documentation of the Namco System 2 hardware made this possible; Karl Stenerud
 for Musashi; Aaron Giles for ymfm; and the SDL and w64devkit projects. See [NOTICE.md](NOTICE.md).
 
-<img alt="LuckyandWildSunset" src="https://github.com/user-attachments/assets/9a8fb985-d177-41fd-8276-52a1641fd7ae" />
+<img width="1500" height="756" alt="LuckyandWildSunset" src="https://github.com/user-attachments/assets/def95401-5227-458b-aa40-496ae94d1a68" />
+
