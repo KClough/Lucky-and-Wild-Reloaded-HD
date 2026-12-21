@@ -1,5 +1,8 @@
 # Lucky & Wild Reloaded HD
 
+> **This fork adds a New 3DS version with stereo 3D: see [n3ds/README.md](n3ds/README.md).** Everything below is the original
+> project's own text, about the Windows version by [LUCKYnWILD](https://github.com/LUCKYnWILD/Lucky-and-Wild-Reloaded-HD).
+
 <a href="https://recomplauncher.com/game/lucky-and-wild-reloaded-hd"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
 A static recompilation of Namco's 1993 arcade game **Lucky & Wild** (Namco System 2) for Windows PC.

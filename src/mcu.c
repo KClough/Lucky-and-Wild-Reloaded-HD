@@ -433,6 +433,10 @@ void lw_mcu_run_line(lw_machine *m)
         if (vec && !(mc.p & F_I)) { take_irq(vec); continue; }
         if (vec && mc.wait) mc.wait = false;
         if (mc.wait) { mc.icount = 0; break; }
+#ifdef LW_IDLE_SKIP
+        /* its main loop (LDA $31, BEQ, 7 cycles) waits for an interrupt: skip whole rounds */
+        if (!vec && mc.pc == 0x81ea && mc.adc_timer < 0 && !(mc.p & F_T) && !m->mcu_ram[0x31]) mc.icount -= (mc.icount - 1) / 7 * 7;
+#endif
         int before = mc.icount;
         step();
         if (mc.adc_timer > 0) { mc.adc_timer -= before - mc.icount; if (mc.adc_timer <= 0) mc.adc_timer = 0; }

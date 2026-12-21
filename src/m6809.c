@@ -449,6 +449,9 @@ int m6809_run(m6809 *c, int cycles)
         int t = check_irq(c);
         if (t) { c->icount -= t; continue; }
         if (c->cwai || c->sync) { c->icount = 0; break; }
+#ifdef LW_IDLE_SKIP
+        if (c->pc == 0xd02f) c->icount = (c->icount - 1) % 3 + 1;   /* the sound program's wait: BRA to itself, 3 cycles */
+#endif
         exec_one(c);
     }
     return cycles - c->icount;

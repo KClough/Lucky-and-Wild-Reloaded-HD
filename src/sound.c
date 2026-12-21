@@ -18,6 +18,7 @@ static double frame_samples;
 void lw_sound_set_frame_samples(double n) { frame_samples = n; }
 
 static m6809 cpu;
+static bool ym_keyed;               /* a key-on was written: before that the YM2151 is silent */
 static long dbg_irq, dbg_firq, dbg_idle, dbg_total, dbg_ymw, dbg_c140w;
 static s64 irq_acc;                 /* periodic IRQ timing, 6809 cycles */
 #define SND_IRQ_PERIOD (2048000 / 120)
@@ -174,7 +175,9 @@ static void snd_wr(void *u, u16 a, u8 v)
     lw_machine *m = g_lw;
     if (a < 0x4000) return;
     if (a < 0x5000) { if (a <= 0x4001) { lw_ym_write(a & 1, v); dbg_ymw++;
-        static u8 addr; if (!(a & 1)) addr = v; else if (getenv("LW_YMLOG") && (addr == 8 || (addr >= 0x28 && addr < 0x38))) fprintf(stderr, "%llu %02x %02x\n", (unsigned long long)g_lw->frame, addr, v); } return; }
+        static u8 addr; if (!(a & 1)) addr = v; else if (addr == 8 && (v & 0x78)) ym_keyed = true;
+        static int ymlog = -1; if (ymlog < 0) ymlog = getenv("LW_YMLOG") != NULL;
+        if (ymlog && (addr == 8 || (addr >= 0x28 && addr < 0x38))) fprintf(stderr, "%llu %02x %02x\n", (unsigned long long)g_lw->frame, addr, v); } return; }
     if (a < 0x7000) { c140_write(a & 0x1ff, v); dbg_c140w++; return; }
     if (a < 0x8000) { m->dpram[a & 0x7ff] = v; return; }
     if (a < 0xa000) { m->snd_ram[a & 0x1fff] = v; return; }
@@ -226,20 +229,24 @@ void lw_sound_run_line(lw_machine *m)
         int used = m6809_run(&cpu, cyc); dbg_total += cyc; if (cpu.sync || cpu.cwai) dbg_idle += cyc - used;
     }
     /* audio for this line */
+    static int no_c140 = -1; if (no_c140 < 0) no_c140 = getenv("LW_NOC140") != NULL;
     double line_time = 1.0 / (LW_FPS * LW_LINES_PER_FRAME);
     c140_acc += LW_C140_RATE * line_time;
     int n = (int)c140_acc; c140_acc -= n;
     if (n > 0 && c140_n + n < BUF) {
         c140_render(n, c140_l + c140_n, c140_r + c140_n);
-        if (getenv("LW_NOC140")) for (int q = 0; q < n; q++) c140_l[c140_n + q] = c140_r[c140_n + q] = 0;
+        if (no_c140) for (int q = 0; q < n; q++) c140_l[c140_n + q] = c140_r[c140_n + q] = 0;
         c140_n += n;
         c140_timer_tick(n);
     }
     ym_acc += YM_RATE * line_time;
     int k = (int)ym_acc; ym_acc -= k;
     for (int i = 0; i < k && ym_n < BUF; i++) {
-        s32 l, r; lw_ym_generate(&l, &r);
-        if (getenv("LW_NOC140")) { /* debug */ }
+        s32 l = 0, r = 0;
+#ifdef LW_IDLE_SKIP
+        if (ym_keyed)
+#endif
+            lw_ym_generate(&l, &r);
         ym_l[ym_n] = l / 32768.0f * 0.80f; ym_r[ym_n] = r / 32768.0f * 0.80f; ym_n++;
     }
 }
@@ -333,7 +340,7 @@ void lw_sound_state(lw_ser *s)
     LW_SER(s, c140_acc); LW_SER(s, ym_acc); LW_SER(s, frac);
     LW_SER(s, c140_prev_l); LW_SER(s, c140_prev_r); LW_SER(s, ym_prev_l); LW_SER(s, ym_prev_r);
     if (!s->saving && !s->error) {
-        cpu = c;
+        cpu = c; ym_keyed = true;
         /* start the output fresh: no stale audio from before the load */
         c140_n = ym_n = 0; ring_w = ring_r = ring_count = 0;
     }

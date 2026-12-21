@@ -6,8 +6,10 @@
 #include "lw.h"
 #include <stdlib.h>
 #include <string.h>
+#include <stddef.h>
+#define MACHINE_BYTES (offsetof(lw_machine, unmapped_count) + sizeof(u32))   /* all but the pointers at its end */
 
-#define LW_STATE_VERSION 1
+#define LW_STATE_VERSION 2
 
 void lw_ser_bytes(lw_ser *s, void *p, size_t n)
 {
@@ -31,20 +33,17 @@ void lw_ser_bytes(lw_ser *s, void *p, size_t n)
 static void header(lw_ser *s)
 {
     char magic[8] = "LWSTATE1";
-    u32 ver = LW_STATE_VERSION, msz = (u32)sizeof(lw_machine);
+    u32 ver = LW_STATE_VERSION, msz = (u32)MACHINE_BYTES;
     char got[8]; memcpy(got, magic, 8);
     LW_SER(s, got); LW_SER(s, ver); LW_SER(s, msz);
-    if (!s->saving && (memcmp(got, magic, 8) || ver != LW_STATE_VERSION || msz != sizeof(lw_machine))) s->error = true;
+    if (!s->saving && (memcmp(got, magic, 8) || ver != LW_STATE_VERSION || msz != MACHINE_BYTES)) s->error = true;
 }
 
 static void parts(lw_ser *s, lw_machine *m)
 {
     header(s);
     if (s->error) return;
-    /* the machine struct holds pointers to things that live outside the state */
-    lw_roms *rom = m->rom; void *ctx0 = m->m68k_ctx[0], *ctx1 = m->m68k_ctx[1];
-    lw_ser_bytes(s, m, sizeof *m);
-    m->rom = rom; m->m68k_ctx[0] = ctx0; m->m68k_ctx[1] = ctx1;
+    lw_ser_bytes(s, m, MACHINE_BYTES);
     lw_cpu68k_state(s);
     lw_mcu_state(s);
     lw_sound_state(s);

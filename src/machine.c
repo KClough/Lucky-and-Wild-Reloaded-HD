@@ -53,6 +53,9 @@ int lw_posirq_line(lw_machine *m) { return (m->v.c116_regs[5] - 32) & 0xff; }
 /* ------------------------------------------------------------------ */
 /* C148                                                                */
 /* ------------------------------------------------------------------ */
+#ifdef __3DS__
+volatile bool lw_snd_reset_wanted;
+#endif
 static void c148_write(lw_machine *m, int cpu, u32 off, u16 data, u16 mask)
 {
     c148_t *c = &m->intc[cpu];
@@ -78,6 +81,9 @@ static void c148_write(lw_machine *m, int cpu, u32 off, u16 data, u16 mask)
     case 0x22000: /* sound CPU reset (master only) */
         if (cpu == 0) {
             bool run = data & 1;
+#ifdef __3DS__   /* the sound board runs on another core: it resets itself (n3ds/main.c) */
+            if (run && m->sound_reset) { lw_snd_reset_wanted = true; __sync_synchronize(); m->sound_reset = false; } else
+#endif
             if (run && m->sound_reset) { m->sound_reset = false; lw_sound_reset(m); m->sound_reset = false; }
             else if (!run) m->sound_reset = true;
             if (run) lw_cpu68k_yield();
@@ -142,6 +148,20 @@ static u8 c116_read(lw_machine *m, u32 offset)
     default:     return m->v.pal_b[idx];
     }
 }
+
+/* What the CPUs changed since the renderer last looked (n3ds/video_3ds.c). */
+#ifdef __3DS__
+extern u64 lw_pal_dirty[32];               /* per bank of 256: a bit for every 4 entries */
+extern u32 lw_c123_dirty[0x8000 / 32], lw_roz_dirty[0x8000 / 32], lw_roadmap_dirty[512 / 32];
+extern u8 lw_c123_any, lw_roz_any, lw_road_any; /* road: 1 = map, 2 = tiles */
+#define SETWORD(bits, any, o) ((bits)[(o) >> 5] |= 1u << ((o) & 31), (any) = 1)
+#define PAL_SET(p, i, d) do { if ((p)[i] != (d)) { (p)[i] = (d); lw_pal_dirty[(i) >> 8] |= 1ull << (((i) & 255) >> 2); } } while (0)
+static inline void road_dirty(u32 o) { if (o < 0x8000) { lw_roadmap_dirty[o >> 11] |= 1u << ((o >> 6) & 31); lw_road_any |= 1; } else if (o < 0xfd00) lw_road_any |= 2; }
+#define COMBINE_D(dst, mark) do { u16 *_p = &(dst), _n = (u16)((*_p & ~mask) | (data & mask)); if (_n != *_p) { *_p = _n; mark; } } while (0)
+#else
+#define PAL_SET(p, i, d) ((p)[i] = (d))
+#define COMBINE_D(dst, mark) COMBINE(dst)
+#endif
 static void c116_write(lw_machine *m, u32 offset, u8 data)
 {
     if ((offset & 0x1800) == 0x1800) {
@@ -152,9 +172,9 @@ static void c116_write(lw_machine *m, u32 offset, u8 data)
     }
     int idx = ((offset & 0x6000) >> 2) | (offset & 0x7ff);
     switch (offset & 0x1800) {
-    case 0x0000: m->v.pal_r[idx] = data; break;
-    case 0x0800: m->v.pal_g[idx] = data; break;
-    default:     m->v.pal_b[idx] = data; break;
+    case 0x0000: PAL_SET(m->v.pal_r, idx, data); break;
+    case 0x0800: PAL_SET(m->v.pal_g, idx, data); break;
+    default:     PAL_SET(m->v.pal_b, idx, data); break;
     }
 }
 
@@ -256,7 +276,7 @@ static void write_bus(int cpu, u32 a, u16 data, u16 mask)
         }
         break;
     case 0x4:
-        if (a < 0x420000) { COMBINE(m->v.c123_vram[(a & 0xffff) >> 1]); return; }
+        if (a < 0x420000) { u32 o = (a & 0xffff) >> 1; COMBINE_D(m->v.c123_vram[o], SETWORD(lw_c123_dirty, lw_c123_any, o)); return; }
         if (a < 0x420040) { COMBINE(m->v.c123_ctrl[(a & 0x3f) >> 1]); return; }
         if (a >= 0x440000 && a < 0x450000) { if (mask & 0x00ff) c116_write(m, (a & 0xffff) >> 1, (u8)data); return; }
         if (a >= 0x460000 && a < 0x470000) { if (mask & 0x00ff) m->dpram[(a & 0xfff) >> 1] = (u8)data; return; }
@@ -282,10 +302,10 @@ static void write_bus(int cpu, u32 a, u16 data, u16 mask)
         if (a < 0x900008) { COMBINE(m->v.spr_position[(a & 7) >> 1]); return; }
         break;
     case 0xa:
-        if (a < 0xa20000) { COMBINE(m->v.road[(a & 0x1ffff) >> 1]); return; }
+        if (a < 0xa20000) { u32 o = (a & 0x1ffff) >> 1; COMBINE_D(m->v.road[o], road_dirty(o)); return; }
         break;
     case 0xc:
-        if (a < 0xc10000) { COMBINE(m->v.roz_vram[(a & 0xffff) >> 1]); return; }
+        if (a < 0xc10000) { u32 o = (a & 0xffff) >> 1; COMBINE_D(m->v.roz_vram[o], SETWORD(lw_roz_dirty, lw_roz_any, o)); return; }
         break;
     case 0xd:
         if (a < 0xd00020) { COMBINE(m->v.roz_ctrl[(a & 0x1f) >> 1]); return; }
@@ -369,9 +389,13 @@ void lw_run_frame(lw_machine *m)
             lw_cpu68k_run(0, c);
             if (!m->slave_reset) lw_cpu68k_run(1, c);
         }
+#ifndef __3DS__
         if (!m->sound_reset) lw_sound_run_line(m);
+#endif
         if (!m->slave_reset) lw_mcu_run_line(m);
     }
+#ifndef __3DS__
     lw_sound_frame_end(m);
+#endif
     m->frame++;
 }

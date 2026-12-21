@@ -73,7 +73,6 @@ typedef struct lw_machine lw_machine;
 
 /* CPU 0 = master 68000, 1 = slave 68000 */
 struct lw_machine {
-    lw_roms *rom;
     u8 ram_master[0x10000];
     u8 ram_slave[0x40000];
     u8 nvram[0x2000];
@@ -89,7 +88,6 @@ struct lw_machine {
     u64 frame;
     lw_video_regs v;
     lw_inputs in;
-    void *m68k_ctx[2];
     int cur_cpu;
     bool end_slice_req;
     /* sound side */
@@ -107,6 +105,9 @@ struct lw_machine {
     bool video_enabled;
     /* debugging */
     u32 unmapped_count;
+    /* pointers last: what is before them is the same on 32- and 64-bit machines (save states) */
+    lw_roms *rom;
+    void *m68k_ctx[2];
 };
 
 extern lw_machine *g_lw;
