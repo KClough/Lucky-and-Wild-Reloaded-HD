@@ -401,6 +401,7 @@ void lw_mcu_init(lw_machine *m)
 
 void lw_mcu_reset(lw_machine *m)
 {
+    if (LW_C65) { if (mcu_present) lw_c65_reset(m); return; }
     memset(&mc, 0, sizeof mc);
     mc.sp_lo = 0xff;
     mc.p = F_I;
@@ -413,6 +414,7 @@ void lw_mcu_reset(lw_machine *m)
 void lw_mcu_vblank_irq(lw_machine *m)
 {
     (void)m;
+    if (LW_C65) { lw_c65_irq(); return; }
     mc.intreq1 |= 0x04;
 }
 
@@ -423,6 +425,7 @@ void lw_mcu_run_line(lw_machine *m)
         if (fake_countdown > 0 && --fake_countdown == 0) g_lw->dpram[0x3a] = 0xa6;
         return;
     }
+    if (LW_C65) { lw_c65_run_line(m); return; }
     mc.icount += LW_MCU_CYCLES_PER_LINE;
     while (mc.icount > 0) {
         if (mc.adc_timer >= 0) {
@@ -445,4 +448,4 @@ void lw_mcu_run_line(lw_machine *m)
 
 bool lw_mcu_present(void) { return mcu_present; }
 
-void lw_mcu_state(lw_ser *s) { LW_SER(s, mc); }
+void lw_mcu_state(lw_ser *s) { LW_SER(s, mc); lw_c65_state(s); }

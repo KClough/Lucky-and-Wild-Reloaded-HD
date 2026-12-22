@@ -367,8 +367,137 @@ static u32 palette_rgb[0x2001];
 /* draw order item */
 typedef struct { u8 kind, idx, pri; } layer_item;  /* kind 0 c123, 1 road, 2 roz */
 
+
+/* ---------------- Burning Force: standard System 2 video (MAME namcos2_sprite.cpp, namcos2_roz.cpp) ---------------- */
+typedef struct { int sx, sy, sizex, sizey, w, flipx, pri; u16 lutbank, pal; const u8 *gfx; } bf_sprite;
+static bf_sprite bf_spr[128];
+static int bf_nspr;
+
+/* sprites as the hardware sees them right now (MAME draws them at every partial update) */
+static void bf_build_sprites(lw_machine *m)
+{
+    const u16 *ram = m->v.spriteram + (m->v.gfx_ctrl & 0xf) * 512;
+    bf_nspr = 0;
+    for (int i = 0; i < 128; i++) {
+        const u16 *w = ram + i * 4;
+        int sizey = (w[0] >> 10) & 0x3f, sizex = (w[3] >> 10) & 0x3f;
+        if (!sizey || !sizex) continue;
+        bf_sprite *s = &bf_spr[bf_nspr++];
+        u32 sprn = (w[1] >> 2) & 0xfff;
+        bool is32 = (w[0] >> 9) & 1;
+        s->pri = w[3] & 7;
+        s->pal = (u16)(((w[3] >> 4) & 0xf) * 256);
+        s->sy = (0x1ff - (w[0] & 0x1ff)) - 0x50 + 0x02;
+        s->sx = (w[2] & 0x7ff) - 0x50 + 0x07;
+        s->flipx = (w[1] >> 14) & 1;
+        s->sizex = sizex; s->sizey = sizey;
+        s->lutbank = (u16)(((w[1] >> 15) & 1 ? 0x1000 : 0) | sizey);
+        s->w = is32 ? 32 : 16;
+        s->gfx = m->rom->spr + (sprn % 2048) * 1024;
+        if (!is32) s->gfx += (w[1] & 1 ? 16 : 0) + (w[1] & 2 ? 16 * 32 : 0);
+    }
+}
+
+static void bf_sprites_row(lw_machine *m, u16 *spr, int yn, int clx0, int clx1)
+{
+    for (int X = clx0; X <= clx1; X++) spr[X] = 0xffff;
+    const u8 *lut = m->rom->scalelut;
+    for (int k = 0; k < bf_nspr; k++) {
+        const bf_sprite *s = &bf_spr[k];
+        int y = (yn - s->sy) & 0x1ff;
+        if (y > s->sizey) continue;
+        int dy = lut[s->lutbank | (y << 6)];
+        if (dy > 0x1f) continue;
+        if (s->w < 32) dy >>= 1;
+        const u8 *src = s->gfx + dy * 32;
+        int xor_ = s->flipx ? s->w - 1 : 0;
+        int xx = s->sx & 0x7ff, siz = 0, offs = 0;
+        u16 col = (u16)(s->pri << 12);
+        for (int x = s->w << 1; x > 0; x--) {
+            if (xx >= clx0 && xx <= clx1) {
+                u8 c = src[(offs >> 1) ^ xor_];
+                if (c != 0xff) spr[xx] = col | ((s->pal + c) & 0xfff);
+            }
+            offs++;
+            siz += 1 + s->sizex;
+            if (siz >= 0x40) { xx = (xx + (siz >> 6)) & 0x7ff; siz &= 0x3f; }
+        }
+    }
+}
+
+static void bf_roz_row(lw_machine *m, u16 *pen, u8 *pri, int yn, int prival, int clx0, int clx1)
+{
+    const u16 *c = m->v.roz_ctrl;
+    s32 incxx = (s16)c[0], incxy = (s16)c[1], incyx = (s16)c[2], incyy = (s16)c[3];
+    s32 startx = (s16)c[4], starty = (s16)c[5];
+    u32 size = 2048; int wrap = 1;
+    switch (c[7]) {
+    case 0x4488: case 0x44cc: wrap = 0; break;
+    case 0x44ee: wrap = 0; size = 256; break;
+    }
+    startx <<= 4; starty <<= 4;
+    startx += 38 * incxx; starty += 38 * incxy;
+    u32 sx = (u32)(startx << 8) + (u32)(clx0 * (incxx << 8)) + (u32)(yn * (incyx << 8));
+    u32 sy = (u32)(starty << 8) + (u32)(clx0 * (incxy << 8)) + (u32)(yn * (incyy << 8));
+    u32 dxx = (u32)(incxx << 8), dxy = (u32)(incxy << 8);
+    u16 color = m->v.gfx_ctrl & 0x0f00;
+    const u16 *map = m->v.road;
+    const u8 *gfx = m->rom->roz;
+    for (int X = clx0; X <= clx1; X++, sx += dxx, sy += dxy) {
+        u32 xpos = sx >> 16, ypos = sy >> 16;
+        if (wrap) { xpos &= size - 1; ypos &= size - 1; }
+        else if (xpos >= size || ypos >= size) continue;
+        u16 tile = map[(ypos >> 3) * 256 + (xpos >> 3)];
+        u8 p = gfx[((u32)tile * 64 + (ypos & 7) * 8 + (xpos & 7)) & 0x3fffff];
+        if (p == 0xff) continue;
+        pen[X] = (u16)(p + color); pri[X] = (u8)prival;
+    }
+}
+
+static void render_line_bf(lw_machine *m, int yn, int Y0, int Y1, rowbuf *rb)
+{
+    int cminx = m->v.c116_regs[0] - 0x4a, cmaxx = m->v.c116_regs[1] - 0x4a - 1;
+    int cminy = m->v.c116_regs[2] - 0x21, cmaxy = m->v.c116_regs[3] - 0x21 - 1;
+    if (cminx < 0) cminx = 0;
+    if (cmaxx > LW_VIS_W - 1) cmaxx = LW_VIS_W - 1;
+    u16 *pen = rb->pen; u8 *pri = rb->pri; u16 *spr = rb->spr;
+    for (int X = 0; X < LW_VIS_W; X++) { pen[X] = BLACK_PEN; pri[X] = 0; }
+    if (yn >= cminy && yn <= cmaxy && cminx <= cmaxx) {
+        u8 c123_pri[6];
+        c123_line(m, rb, yn, cminx, cmaxx, c123_pri);
+        int rozpri = (m->v.gfx_ctrl & 0x7000) >> 12;
+        for (int p = 0; p < 8; p++) {
+            for (int i = 0; i < 6; i++) {
+                if (c123_pri[i] != p) continue;
+#ifndef __3DS__
+                { static int lm = -1; if (lm < 0) lm = getenv("LMASK") ? (int)strtol(getenv("LMASK"), 0, 16) : 0x3f; if (!(lm >> i & 1)) continue; }
+#endif
+                const u16 *src = rb->c123[i];
+                for (int X = cminx; X <= cmaxx; X++) if (src[X] != 0xffff) { pen[X] = src[X]; pri[X] = (u8)p; }
+            }
+            if (rozpri == p) bf_roz_row(m, pen, pri, yn, p, cminx, cmaxx);
+        }
+        bf_sprites_row(m, spr, yn, cminx, cmaxx);
+        for (int X = cminx; X <= cmaxx; X++) {
+            u16 sv = spr[X];
+            if (sv == 0xffff) continue;
+            int sp = sv >> 12; u16 c = sv & 0xfff;
+            if (pri[X] <= sp && (c & 0xff) != 0xff) {
+                if (c == 0xffe) pen[X] = (pen[X] & 0x1000) ? pen[X] | 0x800 : BLACK_PEN;
+                else pen[X] = c;
+                pri[X] = (u8)sp;
+            }
+        }
+    }
+    for (int Y = Y0; Y < Y1; Y++) {
+        u32 *out = frame + (size_t)Y * OW;
+        for (int X = 0; X < OW; X++) { u16 pn = pen[X / S]; out[X] = palette_rgb[pn >= BLACK_PEN ? BLACK_PEN : pn]; }
+    }
+}
+
 static void render_line(lw_machine *m, int yn, int Y0, int Y1, rowbuf *rb)
 {
+    if (LW_BF) { render_line_bf(m, yn, Y0, Y1, rb); return; }
     int cminx = m->v.c116_regs[0] - 0x4a, cmaxx = m->v.c116_regs[1] - 0x4a - 1;
     int cminy = m->v.c116_regs[2] - 0x21, cmaxy = m->v.c116_regs[3] - 0x21 - 1;
     if (cminx < 0) cminx = 0;
@@ -389,6 +518,7 @@ static void render_line(lw_machine *m, int yn, int Y0, int Y1, rowbuf *rb)
 
     layer_item items[16]; int ni = 0;
     for (int pri = 0; pri < 16; pri++) {
+        if (LW_SG) { if (pri < 8) for (int i = 0; i < 6; i++) if (c123_pri[i] == pri) items[ni++] = (layer_item){ 0, (u8)i, (u8)pri }; continue; }
         if (!(pri & 1)) for (int i = 0; i < 6; i++) if (c123_pri[i] == pri / 2) items[ni++] = (layer_item){ 0, (u8)i, (u8)pri };
         if (road.enabled && road.pri == pri) items[ni++] = (layer_item){ 1, 0, (u8)pri };
         for (int w = 1; w >= 0; w--) if (roz[w].enabled && roz[w].priority == pri) items[ni++] = (layer_item){ 2, (u8)w, (u8)pri };
@@ -668,6 +798,11 @@ void lw_video_render_lines(lw_machine *m, int y0, int y1)
     if (y1 > LW_VIS_H) y1 = LW_VIS_H;
     if (y1 <= last_line) return;
     update_palette(m);
+    if (LW_BF) bf_build_sprites(m);
+#ifndef __3DS__
+    { static int on = -1; if (on < 0) on = getenv("BANDS") ? atoi(getenv("BANDS")) : 0;
+      if (on && m->frame % on == 0) { const u16 *c = m->v.roz_ctrl; printf("f%llu %3d-%3d gfx %04x roz %04x %04x %04x %04x %04x %04x %04x %04x clip %x %x %x %x\n", (unsigned long long)m->frame, last_line, y1, m->v.gfx_ctrl, c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], m->v.c116_regs[0], m->v.c116_regs[1], m->v.c116_regs[2], m->v.c116_regs[3]); const u16 *t = m->v.c123_ctrl; for (int i = 0; i < 6; i++) printf("   L%d pri %d%s bank %d sx %03x sy %03x\n", i, t[0x10+i]&7, t[0x10+i]&8?"off":"", t[0x18+i]&7, i<4?t[i*4+1]&0x1ff:0, i<4?t[i*4+3]&0x1ff:0); } }
+#endif
     if (gpu_mode) { for (int y = last_line; y < y1; y++) gpu_capture_line(m, y); }
     else render_rows_parallel(m, last_line, y1);
     last_line = y1;

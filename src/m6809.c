@@ -450,7 +450,10 @@ int m6809_run(m6809 *c, int cycles)
         if (t) { c->icount -= t; continue; }
         if (c->cwai || c->sync) { c->icount = 0; break; }
 #ifdef LW_IDLE_SKIP
-        if (c->pc == 0xd02f) c->icount = (c->icount - 1) % 3 + 1;   /* the sound program's wait: BRA to itself, 3 cycles */
+        if ((c->pc >= 0xc000 || c->pc < 0x4000) && RD(c->pc) == 0x20 && RD((u16)(c->pc + 1)) == 0xfe) c->icount = (c->icount - 1) % 3 + 1;   /* a wait: BRA to itself, 3 cycles */
+#endif
+#ifdef SNDHIST
+        { extern u32 lw_snd_hist[65536]; lw_snd_hist[c->pc]++; }
 #endif
         exec_one(c);
     }

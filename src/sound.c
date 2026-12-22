@@ -205,6 +205,9 @@ void lw_sound_init(lw_machine *m)
     cpu.rd = snd_rd; cpu.wr = snd_wr; cpu.irq_ack = snd_irq_ack; cpu.firq_ack = snd_firq_ack; cpu.user = NULL;
 }
 
+#ifdef SNDHIST
+u32 lw_snd_hist[65536];
+#endif
 void lw_sound_reset(lw_machine *m)
 {
     m->snd_bank = 0;

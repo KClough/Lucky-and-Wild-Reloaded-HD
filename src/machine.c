@@ -81,6 +81,9 @@ static void c148_write(lw_machine *m, int cpu, u32 off, u16 data, u16 mask)
     case 0x22000: /* sound CPU reset (master only) */
         if (cpu == 0) {
             bool run = data & 1;
+#ifdef MAC3DS
+            { static int on = -1; if (on < 0) on = getenv("RSTDBG") != NULL; if (on) printf("sndrst f %u run %d was %d\n", (unsigned)m->frame, run, m->sound_reset); }
+#endif
 #ifdef __3DS__   /* the sound board runs on another core: it resets itself (n3ds/main.c) */
             if (run && m->sound_reset) { lw_snd_reset_wanted = true; __sync_synchronize(); m->sound_reset = false; } else
 #endif
@@ -155,6 +158,8 @@ extern u64 lw_pal_dirty[32];               /* per bank of 256: a bit for every 4
 extern u32 lw_c123_dirty[0x8000 / 32], lw_roz_dirty[0x8000 / 32], lw_roadmap_dirty[512 / 32];
 extern u8 lw_c123_any, lw_roz_any, lw_road_any; /* road: 1 = map, 2 = tiles */
 #define SETWORD(bits, any, o) ((bits)[(o) >> 5] |= 1u << ((o) & 31), (any) = 1)
+extern u32 lw_bfroz_dirty[0x10000 / 32];   /* Burning Force ROZ map (256x256 cells) */
+#define lw_bf_roz_dirty(o) SETWORD(lw_bfroz_dirty, lw_roz_any, o)
 #define PAL_SET(p, i, d) do { if ((p)[i] != (d)) { (p)[i] = (d); lw_pal_dirty[(i) >> 8] |= 1ull << (((i) & 255) >> 2); } } while (0)
 static inline void road_dirty(u32 o) { if (o < 0x8000) { lw_roadmap_dirty[o >> 11] |= 1u << ((o >> 6) & 31); lw_road_any |= 1; } else if (o < 0xfd00) lw_road_any |= 2; }
 #define COMBINE_D(dst, mark) do { u16 *_p = &(dst), _n = (u16)((*_p & ~mask) | (data & mask)); if (_n != *_p) { *_p = _n; mark; } } while (0)
@@ -184,11 +189,21 @@ static void c116_write(lw_machine *m, u32 offset, u8 data)
 static inline u16 rd16(const u8 *p) { return (u16)(p[0] << 8 | p[1]); }
 static inline void wr16(u8 *p, u16 v) { p[0] = v >> 8; p[1] = (u8)v; }
 
+static u32 key_rs = 1;          /* the key chip's noise: the same numbers on every computer, so test runs compare */
+u16 lw_key_noise(void) { key_rs = key_rs * 1103515245u + 12345u; return (key_rs >> 16) & 0x7fff; }
+
 /* word read; byte reads are derived from it (no read side effects depend on width here) */
+#if 0 /* BFDBG: reads of unknown addresses (Burning Force bring-up) */
+#include <stdio.h>
+#include "m68k.h"
+#endif
 u16 lw_m68k_read16(int cpu, u32 a)
 {
     lw_machine *m = g_lw;
     a &= 0xfffffe;
+#if 0 /* BFDBG: reads of unknown addresses (Burning Force bring-up) */
+    if (a >= 0x400000 && (a < 0xc80000 || a >= 0xca0000)) { static int n; static u32 lr; if ((a >> 12) != lr && n++ < 300) fprintf(stderr, "R%d %06x pc %06x\n", cpu, a, m68k_get_reg(NULL, M68K_REG_PPC)); lr = a >> 12; }
+#endif
     switch (a >> 20) {
     case 0x0:
         if (a < 0x40000) return rd16((cpu ? m->rom->slave : m->rom->master) + a);
@@ -222,16 +237,25 @@ u16 lw_m68k_read16(int cpu, u32 a)
         if (a < 0x900008) return m->v.spr_position[(a & 7) >> 1];
         break;
     case 0xa:
+        if (LW_SG) { if (a < 0xa00010) return a == 0xa00008 ? 0x15a : lw_key_noise(); break; }   /* C346 key chip */
         if (a < 0xa20000) return m->v.road[(a & 0x1ffff) >> 1];
         break;
     case 0xc:
+        if (LW_BF) {
+            if (a < 0xc04000) return m->v.spriteram[(a & 0x3fff) >> 1];
+            if (a == 0xc40000) return m->v.gfx_ctrl;
+            if (a >= 0xc80000 && a < 0xca0000) return m->v.road[(a - 0xc80000) >> 1];
+            if (a >= 0xcc0000 && a < 0xcc0010) return m->v.roz_ctrl[(a & 0xf) >> 1];
+            break;
+        }
         if (a < 0xc10000) return m->v.roz_vram[(a & 0xffff) >> 1];
         break;
     case 0xd:
+        if (LW_BF) { if (a < 0xd00010) return ((a & 0xf) >> 1) == 1 ? 0xbd : lw_key_noise(); break; }   /* key chip */
         if (a < 0xd00020) return m->v.roz_ctrl[(a & 0x1f) >> 1];
         break;
     case 0xf:
-        if (a < 0xf00008) return (u16)rand();   /* key chip: Lucky & Wild just wants noise */
+        if (a < 0xf00008) return lw_key_noise();   /* key chip: Lucky & Wild just wants noise */
         break;
     }
     m->unmapped_count++;
@@ -302,12 +326,21 @@ static void write_bus(int cpu, u32 a, u16 data, u16 mask)
         if (a < 0x900008) { COMBINE(m->v.spr_position[(a & 7) >> 1]); return; }
         break;
     case 0xa:
+        if (LW_SG) { if (a < 0xa00010) return; break; }
         if (a < 0xa20000) { u32 o = (a & 0x1ffff) >> 1; COMBINE_D(m->v.road[o], road_dirty(o)); return; }
         break;
     case 0xc:
+        if (LW_BF) {
+            if (a < 0xc04000) { COMBINE(m->v.spriteram[(a & 0x3fff) >> 1]); return; }
+            if (a == 0xc40000) { COMBINE(m->v.gfx_ctrl); return; }
+            if (a >= 0xc80000 && a < 0xca0000) { u32 o = (a - 0xc80000) >> 1; COMBINE_D(m->v.road[o], lw_bf_roz_dirty(o)); return; }
+            if (a >= 0xcc0000 && a < 0xcc0010) { COMBINE(m->v.roz_ctrl[(a & 0xf) >> 1]); return; }
+            break;
+        }
         if (a < 0xc10000) { u32 o = (a & 0xffff) >> 1; COMBINE_D(m->v.roz_vram[o], SETWORD(lw_roz_dirty, lw_roz_any, o)); return; }
         break;
     case 0xd:
+        if (LW_BF) { if (a < 0xd00010) return; break; }
         if (a < 0xd00020) { COMBINE(m->v.roz_ctrl[(a & 0x1f) >> 1]); return; }
         break;
     case 0xf:
@@ -343,6 +376,7 @@ void lw_machine_init(lw_machine *m, lw_roms *r)
     m->in.an[5] = 0x80; m->in.an[6] = 0x00; m->in.an[7] = 0x00;
     m->in.mcub = 0xff; m->in.mcuc = 0xff; m->in.mcuh = 0xff;
     m->in.dsw = 0xff;
+    if (LW_BF) memset(m->in.an, 0xff, sizeof m->in.an);   /* analog ports unused, pulled high */
     lw_cpu68k_init();
     lw_sound_init(m);
     lw_mcu_init(m);
@@ -375,7 +409,8 @@ void lw_run_frame(lw_machine *m)
         }
         if (line == 0 && m->video_enabled) lw_video_begin_frame(m);
         if (line == lw_posirq_line(m)) {
-            if (m->video_enabled) lw_video_render_lines(m, 0, line + 1);   /* video catches up to this line */
+            /* video catches up to this line (Burning Force: to the line before, MAME update_to_line_before_posirq) */
+            if (m->video_enabled) lw_video_render_lines(m, 0, LW_BF ? line : line + 1);
             irq_set(m, 0, m->intc[0].lv_pos, false);
             irq_set(m, 1, m->intc[1].lv_pos, false);
         }

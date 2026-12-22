@@ -20,19 +20,35 @@ MUSASHI = os.path.join(ROOT, 'third_party', 'musashi')
 CHUNK_BITS = 12
 ROM_SIZE = 0x40000
 
-ROMS = {
-    'master': ('lw2mp0.11d', 'lw2mp1.13d'),
-    'slave': ('lw1sp0.11k', 'lw1sp1.13k'),
+GAMES = [   # (a file that identifies the set, master pair, slave pair)
+    ('sns2mpr0.bin', ('sns2mpr0.bin', 'sns2mpr1.bin'), ('sns_spr0.bin', 'sns_spr1.bin')),     # Steel Gunner 2 (US)
+    ('sn2mpr0b.11d', ('sn2mpr0b.11d', 'sn2mpr1b.13d'), ('sn1spr0.11k', 'sn1spr1.13k')),       # Steel Gunner (Rev B)
+    ('bu1_mpr0c.bin', ('bu1_mpr0c.bin', 'bu1_mpr1c.bin'), ('bu1_spr0.bin', 'bu1_spr1.bin')),  # Burning Force (Rev C)
+    ('lw2mp0.11d', ('lw2mp0.11d', 'lw2mp1.13d'), ('lw1sp0.11k', 'lw1sp1.13k')),               # Lucky & Wild
+]
+
+
+# wait loops: their first instruction calls lw_idle() (src/cpu68k_recomp.c), which may skip whole rounds of them
+IDLE = {
+    'bu1_mpr0c.bin': {'master': [0x3cb0], 'slave': [0x148e]},
+    'sns2mpr0.bin': {'master': [0x1288], 'slave': [0x1082]},
+    'sn2mpr0b.11d': {'master': [0x33c8], 'slave': [0x108a]},
 }
+
+
+def game_key(zip_path):
+    names = {os.path.basename(n).lower() for n in zipfile.ZipFile(zip_path).namelist() if '/' not in n}
+    return next(g[0] for g in GAMES if g[0] in names)
 
 
 def load_program(zip_path, cpu):
     z = zipfile.ZipFile(zip_path)
-    names = {os.path.basename(n).lower(): n for n in z.namelist()}
-    even, odd = (z.read(names[n]) for n in ROMS[cpu])
+    names = {os.path.basename(n).lower(): n for n in z.namelist() if '/' not in n}
+    game = next(g for g in GAMES if g[0] in names)
+    even, odd = (z.read(names[n]) for n in (game[1] if cpu == 'master' else game[2]))
     out = bytearray(ROM_SIZE)
-    out[0::2] = even
-    out[1::2] = odd
+    out[0:len(even) * 2:2] = even
+    out[1:len(odd) * 2:2] = odd
     return bytes(out)
 
 
@@ -168,6 +184,7 @@ static inline uint rc_imm8(void) { return rc_imm16() & 0xff; }
 #undef CPU_TYPE
 #define CPU_TYPE CPU_TYPE_000
 #undef REG_IR
+void lw_idle(int cpu, unsigned pc);
 '''
 
 # handler bodies that must not be inlined (they rely on things we do not reproduce
@@ -182,7 +199,7 @@ def body_for(op, name, bodies):
     return b
 
 
-def gen_cpu(cpu, rom, code, bodies, handler, cycles, out_path):
+def gen_cpu(cpu, rom, code, bodies, handler, cycles, out_path, idle=()):
     lines = []
     romdata = ',\n'.join(','.join(str(x) for x in rom[i:i + 32]) for i in range(0, len(rom), 32))
     lines.append(PRELUDE % {'size': len(rom), 'romdata': romdata})
@@ -205,6 +222,8 @@ def gen_cpu(cpu, rom, code, bodies, handler, cycles, out_path):
             nxt = pc + n
             text = text.replace('*/', '* /')
             lines.append(f'L{pc:06x}: /* {text} */')
+            if pc in idle:
+                lines.append(f'    lw_idle({0 if cpu == "master" else 1}, 0x{pc:06x});')
             b = body_for(op, name, bodies)
             needs_ppc = b is None or 'REG_PPC' in b or 'exception' in b or 'm68ki_set_sr' in b or 'm68ki_jump' in b
             pre = f'    REG_PC = 0x{pc + 2:06x}; m68ki_cpu.ir = 0x{op:04x};'
@@ -269,7 +288,8 @@ def main():
             seeds += [a for a in range(0, min(len(t), ROM_SIZE), 2) if t[a]]
         code = discover(rom, dis, seeds)
         out = os.path.join(outdir, f'rc_{cpu}.c')
-        inl, cal = gen_cpu(cpu, rom, code, bodies, handler, cycles, out)
+        idle = IDLE.get(game_key(zip_path), {}).get(cpu, [])
+        inl, cal = gen_cpu(cpu, rom, code, bodies, handler, cycles, out, idle)
         print(f'{cpu}: {len(code)} instructions ({inl} specialised, {cal} via handler table) -> {out}')
 
 

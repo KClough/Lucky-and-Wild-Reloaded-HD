@@ -12,6 +12,9 @@
 #include <stdlib.h>
 #include <math.h>
 
+double lw_sg_cal[4] = { 145, 1.09, 112, 0.85 };
+const double lw_sg_cal1[4] = { 145.2, 1.062, 113.0, 0.890 };    /* Steel Gunner: the centre of its own aiming mark against the pots (bench: 738 marks, 4 frames late, 1.3 px rms) */      /* x centre, pixels a pot step, y centre, pixels a step */
+static void lw_sg_input(lw_machine *m, lw_controls *c);
 static inline u16 c123w(lw_machine *m, u32 addr) { return m->v.c123_vram[(addr & 0xffff) >> 1]; }
 static inline s16 romw(const u8 *rom, u32 a) { return (s16)(rom[a] << 8 | rom[a + 1]); }
 
@@ -69,7 +72,7 @@ static bool calibrated(lw_machine *m, int player)
 }
 
 /* credit counter in master work RAM (found by inserting coins: $107031) */
-int lw_credits(lw_machine *m) { return m->ram_master[0x7031]; }
+int lw_credits(lw_machine *m) { return m->ram_master[LW_SG ? 0x8c11 : 0x7031]; }
 
 /* Free play: whenever fewer than two credits are left, drop a coin in (a short
  * pulse on the coin switch, then a pause, like a real coin mech).  The game
@@ -82,10 +85,68 @@ static bool free_play_coin(lw_machine *m, lw_controls *c)
     return false;
 }
 
+/* Steel Gunner 1/2: guns on AN4/AN6 (player 1) and AN5/AN7 (player 2); triggers on port H bits 5/4, missiles bits 3/2.
+   The calibration in the default NVRAM is close to linear: measured centre of the sight against the pot readings. */
+static int sg_pot(double v, double centre, double per) { int p = (int)lround(128 + (v - centre) / per); return p < 0 ? 0 : p > 255 ? 255 : p; }
+static void lw_sg_input(lw_machine *m, lw_controls *c)
+{
+    const double *k = lw_game == GAME_SGUNNER ? lw_sg_cal1 : lw_sg_cal;
+    for (int p = 0; p < 2; p++) if (c->gun[p].valid) { m->in.an[4 + p] = (u8)sg_pot(c->gun[p].x, k[0], k[1]); m->in.an[6 + p] = (u8)sg_pot(c->gun[p].y, k[2], k[3]); }
+    u8 h = 0xff;
+    if (c->gun[0].trigger) h &= ~0x20;
+    if (c->gun[1].trigger) h &= ~0x10;
+    if (c->missile[0]) h &= ~0x08;
+    if (c->missile[1]) h &= ~0x04;
+    m->in.mcuh = h;
+    /* Free play: START drops one coin and then presses start. Not a coin whenever credits run low: in these games a
+       coin during play buys a life and never shows as a credit, so that would never stop. */
+    static bool was; bool fp = c->free_play && !c->test_mode, press = c->start1 && !was; was = c->start1;
+    if (!fp) c->fp_phase = 0; else if (press && !c->fp_phase) c->fp_phase = 30;
+    int ph = c->fp_phase; if (ph) c->fp_phase--;
+    u8 b = 0xff;
+    if (fp ? ph <= 16 && ph > 11 : c->start1) b &= ~0x80;
+    if (c->start2) b &= ~0x40;
+    m->in.mcub = b;
+    u8 cc = 0xff;
+    if (c->coin1 || (fp && ph > 25)) cc &= ~0x20;
+    if (c->coin2) cc &= ~0x10;
+    if (c->service_coin) cc &= ~0x40;
+    m->in.mcuc = cc;
+    m->in.dsw = c->test_mode ? 0x7f : 0xff;
+}
+
+
 void lw_gun_screen_range(int *ymin, int *ymax) { *ymin = 0x30; *ymax = 0x30 + 0x7f; }
+
+/* Burning Force: default System 2 ports. Port B: stick L/D/U + starts, port H: buttons 1-3 + stick right. */
+static void lw_bf_input(lw_machine *m, lw_controls *c)
+{
+    for (int i = 0; i < 8; i++) m->in.an[i] = 0xff;
+    u8 b = 0xff, h = 0xff;
+    if (c->left) b &= ~0x02;
+    if (c->down) b &= ~0x08;
+    if (c->up) b &= ~0x20;
+    if (c->right) h &= ~0x80;
+    if (c->button[0]) h &= ~0x20;
+    if (c->button[1]) h &= ~0x08;
+    if (c->button[2]) h &= ~0x02;
+    static bool was; bool fp = c->free_play && !c->test_mode, press = c->start1 && !was; was = c->start1;
+    if (!fp) c->fp_phase = 0; else if (press && !c->fp_phase) c->fp_phase = 30;
+    int ph = c->fp_phase; if (ph) c->fp_phase--;
+    if (fp ? ph <= 16 && ph > 11 : c->start1) b &= ~0x80;
+    if (c->start2) b &= ~0x40;
+    m->in.mcub = b; m->in.mcuh = h;
+    u8 cc = 0xff;
+    if (c->coin1 || (fp && ph > 25)) cc &= ~0x20;
+    if (c->coin2) cc &= ~0x10;
+    if (c->service_coin) cc &= ~0x40;
+    m->in.mcuc = cc;
+    m->in.dsw = c->test_mode ? 0x7f : 0xff;
+}
 
 void lw_input_apply(lw_machine *m, lw_controls *c, double dt)
 {
+    if (LW_BF) { lw_bf_input(m, c); return; }
     /* ---- wheel ---- */
     double target = 0;
     if (c->analog_steer_active) target = c->analog_steer;
@@ -120,6 +181,7 @@ void lw_input_apply(lw_machine *m, lw_controls *c, double dt)
     m->in.an[7] = (u8)lround(c->gas_pos * 0x80);
     m->in.an[6] = (u8)lround(c->brake_pos * 0x40);
 
+    if (LW_SG) { lw_sg_input(m, c); return; }
     /* ---- guns ---- */
     for (int p = 0; p < 2; p++) {
         int chx = p ? 3 : 4, chy = p ? 1 : 2;

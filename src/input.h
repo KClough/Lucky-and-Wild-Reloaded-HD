@@ -19,6 +19,8 @@ typedef struct {
     /* internal smoothing state */
     double wheel, gas_pos, brake_pos;
     lw_gun_state gun[2];
+    bool missile[2];
+    bool up, down, left, right, button[3];   /* Burning Force: stick and buttons, player 1 */     /* Steel Gunner: second button */
     bool start1, start2, coin1, coin2, service_coin, test_mode;
     bool drugs_message;
     bool free_play;      /* keep two credits topped up automatically */

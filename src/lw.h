@@ -13,6 +13,13 @@ typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32;
 typedef int8_t s8; typedef int16_t s16; typedef int32_t s32;
 typedef uint64_t u64; typedef int64_t s64;
 
+/* ---- which game: set by lw_load_roms from the zip's contents ---- */
+enum { GAME_LUCKYWLD, GAME_SGUNNER2, GAME_SGUNNER, GAME_BURNFORC };
+extern int lw_game;
+#define LW_SG (lw_game == GAME_SGUNNER2 || lw_game == GAME_SGUNNER)
+#define LW_BF (lw_game == GAME_BURNFORC)
+#define LW_C65 (lw_game == GAME_SGUNNER || lw_game == GAME_BURNFORC)
+
 /* ---- timing ---- */
 #define LW_LINES_PER_FRAME 264
 #define LW_VIS_W 288
@@ -20,6 +27,7 @@ typedef uint64_t u64; typedef int64_t s64;
 #define LW_M68K_CYCLES_PER_LINE 768   /* 12.288 MHz / (6.144 MHz / 384) */
 #define LW_M6809_CYCLES_PER_LINE 128  /* 2.048 MHz */
 #define LW_MCU_CYCLES_PER_LINE 128    /* M37450 at 8.192 MHz / 4 internal */
+#define LW_C65_CYCLES_PER_LINE 32     /* HD63705 at 2.048 MHz / 4 internal */
 #define LW_FPS (6144000.0 / (384.0 * 264.0))   /* 60.606 Hz */
 #define LW_C140_RATE (49152000 / 8 / 288)      /* 21333 Hz */
 
@@ -37,7 +45,9 @@ typedef struct {
     u16 voice[0x100000];   /* C140 region as 16-bit words */
     u8 roadclut[0x100];
     u8 nvdefault[0x2000];
-    u8 mcu[0x8000];        /* C68 (M37450) program, 0x8000-0xffff */
+    u8 mcu[0x8000];        /* C68 (M37450) program, 0x8000-0xffff; C65: the external ROM, 0x8000-0xffff */
+    u8 mcu_int[0x2000];
+    u8 scalelut[0x2000];   /* Burning Force: sprite zoom table (lh5762.6n, MAME takes it from ordyne.zip) */    /* C65 (HD63705) internal ROM, 0x0000-0x1fff */
     bool have_mcu;
 } lw_roms;
 
@@ -67,6 +77,7 @@ typedef struct {
     u16 road[0x10000];           /* tmap 0x0000-0x7fff, tiles 0x8000-0xfcff, lines 0xfd00- */
     u16 roz_vram[0x8000];
     u16 roz_ctrl[0x10];
+    u16 gfx_ctrl;                /* Burning Force: ROZ priority/palette, sprite bank (its ROZ RAM is road[]) */
 } lw_video_regs;
 
 typedef struct lw_machine lw_machine;
@@ -130,6 +141,7 @@ void lw_mcu_state(lw_ser *s);
 void lw_video_state(lw_ser *s, lw_machine *m);
 
 /* rom.c */
+extern const char *lw_extra_zip;   /* Burning Force: zip with the sprite zoom table; default ordyne.zip beside the game zip */
 int lw_load_roms(lw_roms *r, const char *zip_path, const char *mcu_zip_path, char *err, size_t errlen);
 
 /* machine.c */
@@ -162,6 +174,11 @@ void lw_mcu_init(lw_machine *m);
 void lw_mcu_reset(lw_machine *m);
 void lw_mcu_run_line(lw_machine *m);
 void lw_mcu_vblank_irq(lw_machine *m);
+/* c65.c */
+void lw_c65_reset(lw_machine *m);
+void lw_c65_irq(void);
+void lw_c65_run_line(lw_machine *m);
+void lw_c65_state(lw_ser *s);
 
 /* video.c */
 void lw_video_init(void);

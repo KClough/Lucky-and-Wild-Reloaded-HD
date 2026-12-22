@@ -1,6 +1,7 @@
 # Lucky & Wild Reloaded HD
 
-> **This fork adds a New 3DS version with stereo 3D: see [n3ds/README.md](n3ds/README.md).** Everything below is the original
+> **This fork adds a New 3DS version with stereo 3D: see [n3ds/README.md](n3ds/README.md).** This `steel-gunner` branch also
+> builds Steel Gunner 2, Steel Gunner and Burning Force for the New 3DS: see [n3ds/STEEL-GUNNER.md](n3ds/STEEL-GUNNER.md). Everything below is the original
 > project's own text, about the Windows version by [LUCKYnWILD](https://github.com/LUCKYnWILD/Lucky-and-Wild-Reloaded-HD).
 
 <a href="https://recomplauncher.com/game/lucky-and-wild-reloaded-hd"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
