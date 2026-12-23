@@ -5,7 +5,7 @@ a citro3d renderer with stereo 3D, sound on the second core, and the game's 6800
 
 **Work in progress.** All three run on my New 3DS, but none has been played from start to finish there. One player only.
 
-It contains no game data. A finished build contains code made from the ROMs: please don't share one. The original 3DS is too slow.
+It contains no game data. A finished build contains code made from the ROMs: please don't share one. These games haven't been tested on an original 3DS.
 
 ## What you need
 - A New 3DS, New 3DS XL or New 2DS XL with custom firmware, the Homebrew Launcher and a dumped DSP firmware (`sdmc:/3ds/dspfirm.cdc`)
