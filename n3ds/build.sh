@@ -34,5 +34,5 @@ case \$1 in *.cpp) arm-none-eabi-g++ -std=gnu++17 $A -O2 -w $INC -c \$1 -o \$o;;
 X
 printf '%s\n' "$O/lw_shbin.s" $RCS src/{state,machine,rom,cpu68k_interp,cpu68k_recomp,m6809,sound,mcu,c65,input}.c third_party/musashi/{m68kcpu,m68kops}.c third_party/musashi/softfloat/softfloat.c third_party/miniz/{miniz,miniz_tdef,miniz_tinfl,miniz_zip}.c third_party/ymfm/src/ymfm_opm.cpp src/ym2151_glue.cpp n3ds/main.c n3ds/video_3ds.c | xargs -P"${JOBS:-6}" -n1 sh "$O/cc.sh"
 arm-none-eabi-g++ -specs=3dsx.specs -march=armv6k -mfloat-abi=hard -mtp=soft -Wl,--gc-sections "$O"/*.o -L"$DEVKITPRO/libctru/lib" -lcitro3d -lctru -lm -o "$B/out/$OUTN.elf"
-smdhtool --create "$N" "Namco System 2" "$Y" "$B/cia/$G/icon.png" "$B/out/$OUTN.smdh" >/dev/null
+smdhtool --create "$N" "$N" "$Y" "$B/cia/$G/icon.png" "$B/out/$OUTN.smdh" >/dev/null
 3dsxtool "$B/out/$OUTN.elf" "$B/out/$OUTN.3dsx" --smdh="$B/out/$OUTN.smdh"; echo "built $B/out/$OUTN.3dsx"
