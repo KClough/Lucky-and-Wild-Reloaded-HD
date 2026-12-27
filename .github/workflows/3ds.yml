@@ -64,4 +64,4 @@ jobs:
           if grep TODO n3ds/RELEASE.md; then echo 'finish n3ds/RELEASE.md first'; exit 1; fi
           (cd files && sha256sum -c *.sha256)
           gh release create "$TAG" files/* --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --prerelease --title "Namco System 2 games in stereo 3D for New 3DS ${TAG#3ds-}" --notes-file n3ds/RELEASE.md
+            --prerelease --title "Steel Gunner, Steel Gunner 2, Burning Force, Lucky & Wild for New 3DS ${TAG#3ds-}" --notes-file n3ds/RELEASE.md

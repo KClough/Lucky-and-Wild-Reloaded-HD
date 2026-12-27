@@ -1,4 +1,4 @@
-Four Namco System 2 arcade games for the New Nintendo 3DS with stereoscopic 3D on the top screen (3D slider): a work in progress, based on [LUCKYnWILD's Lucky & Wild Reloaded HD](https://github.com/LUCKYnWILD/Lucky-and-Wild-Reloaded-HD). **No game data is included**, and none of the games' program code: it is read from your own ROM set while you play.
+Four Namco arcade games for the New Nintendo 3DS with stereoscopic 3D on the top screen (3D slider): a work in progress, based on [LUCKYnWILD's Lucky & Wild Reloaded HD](https://github.com/LUCKYnWILD/Lucky-and-Wild-Reloaded-HD). **No game data is included**, and none of the games' program code: it is read from your own ROM set while you play.
 
 You need a New 3DS, New 3DS XL or New 2DS XL with custom firmware. The original 3DS / 3DS XL / 2DS has not been tested. For sound you also need `/3ds/dspfirm.cdc` (dumped with DSP1).
 
@@ -20,7 +20,7 @@ One player only. START inserts a coin and starts; START+SELECT quits. The other 
 
 What has been tested:
 
-- TODO before tagging: which of these ran on the console (nothing yet, 2026-12-27).
+- On a New 3DS: the `.cia` of all four games installs and plays well. The `.3dsx` files from this release have not been tried on a console.
 - In the Azahar emulator: all four at full speed with the 3D slider up, with the same RAM contents as the translated builds.
 
 None has been played from start to finish. Please report problems as [GitHub issues](https://github.com/KClough/Lucky-and-Wild-Reloaded-HD/issues).
