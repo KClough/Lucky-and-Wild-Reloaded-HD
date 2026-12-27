@@ -6,7 +6,7 @@ adds a citro3d renderer with stereo 3D, sound on a second core, and controls.
 
 **Work in progress.** It runs well on a New 3DS, but it has not been played from start to finish there.
 
-It contains no game data. A finished build contains code made from the ROMs: please don't share one. It hasn't been tested on an original 3DS.
+It contains no game data. A build made as below contains code made from the ROMs: please don't share it. For a build without any, with a HOME menu CIA, see [STEEL-GUNNER.md](STEEL-GUNNER.md#rom-free-builds-with-a-home-menu-cia). It hasn't been tested on an original 3DS.
 
 ## What you need
 - A New 3DS, New 3DS XL or New 2DS XL with custom firmware, the Homebrew Launcher and a dumped DSP firmware (`sdmc:/3ds/dspfirm.cdc`)
@@ -16,7 +16,7 @@ It contains no game data. A finished build contains code made from the ROMs: ple
 ## Build and install
 From the top folder:
 
-    n3ds/build.sh /path/to/luckywld.zip
+    n3ds/build.sh luckywld /path/to/luckywld.zip
 
 The first run translates the game's code from your ROMs. `DEVKITPRO` is used if set, else `/opt/devkitpro`. Then copy to the SD card:
 

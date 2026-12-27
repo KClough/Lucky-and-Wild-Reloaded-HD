@@ -5,7 +5,13 @@ a citro3d renderer with stereo 3D, sound on the second core, and the game's 6800
 
 **Work in progress.** All three run on my New 3DS, but none has been played from start to finish there. One player only.
 
-It contains no game data. A finished build contains code made from the ROMs: please don't share one. These games haven't been tested on an original 3DS.
+It contains no game data. These games haven't been tested on an original 3DS.
+
+There are two ways to build each game:
+
+- **ROM-free** (`INTERP=1`, and what GitHub builds): the game's 68000 code is interpreted from your own ROM set while you play. The
+  build itself holds none of it. In the Azahar emulator it runs as fast as the other one and gives the same RAM contents.
+- **Translated**: the 68000 code is turned into C from your ROMs first. That build contains code made from the ROMs: please don't share it.
 
 ## What you need
 - A New 3DS, New 3DS XL or New 2DS XL with custom firmware, the Homebrew Launcher and a dumped DSP firmware (`sdmc:/3ds/dspfirm.cdc`)
@@ -20,7 +26,14 @@ It contains no game data. A finished build contains code made from the ROMs: ple
 - To build: [devkitPro](https://devkitpro.org) with a modern devkitARM (GCC 13 or later), libctru, citro3d and picasso, plus
   `python3` and `cc`. Only tried on a Mac.
 
-## Build and install
+## ROM-free builds with a HOME menu CIA
+    n3ds/cia/build.sh            # or name the games: sgunner sgunner2 burnforc luckywld
+
+makes `<game>.cia` and `<game>.3dsx` in `n3ds/out/release/`. It also needs smdhtool, perl and
+[makerom](https://github.com/3DSGuy/Project_CTR) 0.18.4. GitHub Actions does the same in the `devkitpro/devkitarm:20260610` container
+on every push; a tag named `3ds-v*` publishes the result. The CIAs read the ROM sets from the same folders as the `.3dsx` files.
+
+## Translated build and install
 From the top folder, with `DEVKITARM` pointing at the modern devkitARM:
 
     n3ds/build.sh sgunner2 /path/to/sgunner2.zip      # or sgunner, burnforc

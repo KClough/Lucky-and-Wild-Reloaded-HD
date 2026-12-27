@@ -20,25 +20,40 @@ int  lw_irq_level(int cpu);
 static int running = -1;     /* cpu whose context is live in Musashi, -1 none */
 static int loaded = -1;
 
+#ifdef LW_FAST_FETCH
+const unsigned char *lw_fetch_base; static u8 *fr; static u32 frn;      /* the live CPU's program ROM, work RAM and its size */
+#endif
 static void ctx_switch(int cpu)
 {
     if (loaded == cpu) return;
     if (loaded >= 0) m68k_get_context(g_lw->m68k_ctx[loaded]);
     m68k_set_context(g_lw->m68k_ctx[cpu]);
     loaded = cpu;
+#ifdef LW_FAST_FETCH
+    lw_fetch_base = cpu ? g_lw->rom->slave : g_lw->rom->master; fr = cpu ? g_lw->ram_slave : g_lw->ram_master; frn = cpu ? 0x40000 : 0x10000;
+#endif
 }
 
-unsigned int m68k_read_memory_8(unsigned int a)  { return lw_m68k_read8(running < 0 ? loaded : running, a); }
-unsigned int m68k_read_memory_16(unsigned int a) { return lw_m68k_read16(running < 0 ? loaded : running, a); }
+#ifdef LW_FAST_FETCH
+#define FASTR(n, e) { u32 o = (a & 0xffffff) - 0x100000; if (o < frn - (n)) { const u8 *q = fr + o; return e; } }
+#define FASTW(n, e) { u32 o = (a & 0xffffff) - 0x100000; if (o < frn - (n)) { u8 *q = fr + o; e; return; } }
+#else
+#define FASTR(n, e)
+#define FASTW(n, e)
+#endif
+unsigned int m68k_read_memory_8(unsigned int a)  { FASTR(0, q[0]) return lw_m68k_read8(running < 0 ? loaded : running, a); }
+unsigned int m68k_read_memory_16(unsigned int a) { a &= ~1u; FASTR(1, (u32)q[0] << 8 | q[1]) return lw_m68k_read16(running < 0 ? loaded : running, a); }
 unsigned int m68k_read_memory_32(unsigned int a)
 {
+    a &= ~1u; FASTR(3, (u32)q[0] << 24 | (u32)q[1] << 16 | (u32)q[2] << 8 | q[3])
     int c = running < 0 ? loaded : running;
     return ((u32)lw_m68k_read16(c, a) << 16) | lw_m68k_read16(c, a + 2);
 }
-void m68k_write_memory_8(unsigned int a, unsigned int d)  { lw_m68k_write8(running < 0 ? loaded : running, a, (u8)d); }
-void m68k_write_memory_16(unsigned int a, unsigned int d) { lw_m68k_write16(running < 0 ? loaded : running, a, (u16)d); }
+void m68k_write_memory_8(unsigned int a, unsigned int d)  { FASTW(0, q[0] = (u8)d) lw_m68k_write8(running < 0 ? loaded : running, a, (u8)d); }
+void m68k_write_memory_16(unsigned int a, unsigned int d) { a &= ~1u; FASTW(1, (q[0] = (u8)(d >> 8), q[1] = (u8)d)) lw_m68k_write16(running < 0 ? loaded : running, a, (u16)d); }
 void m68k_write_memory_32(unsigned int a, unsigned int d)
 {
+    a &= ~1u; FASTW(3, (q[0] = (u8)(d >> 24), q[1] = (u8)(d >> 16), q[2] = (u8)(d >> 8), q[3] = (u8)d))
     int c = running < 0 ? loaded : running;
     lw_m68k_write16(c, a, (u16)(d >> 16));
     lw_m68k_write16(c, a + 2, (u16)d);

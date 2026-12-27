@@ -94,21 +94,9 @@ static void note_miss(int cpu, u32 pc)
 /* addresses that had to be interpreted (for re-running the recompiler) */
 int lw_recomp_misses(int cpu, const u32 **list) { *list = miss_list[cpu]; return miss_n[cpu]; }
 
-int lw_recomp_execute(int cpu, int num_cycles)
+/* Lucky & Wild's waiting loops, skipped at the start of a slice */
+static int lw_skip(int cpu, int num_cycles)
 {
-#ifndef LW_RECOMP
-    (void)cpu;
-    return lw_interp_execute(num_cycles);
-#else
-    if (!lw_recomp_enabled) return lw_interp_execute(num_cycles);
-    int (*const *tab)(void) = cpu ? lw_rc_slave_chunks : lw_rc_master_chunks;
-
-    if (RESET_CYCLES) {
-        int rc = RESET_CYCLES;
-        RESET_CYCLES = 0;
-        num_cycles -= rc;
-        if (num_cycles <= 0) return rc;
-    }
 #ifdef LW_IDLE_SKIP
     /* Skip whole periods of the two wait loops. Exact: nothing but an interrupt or the other
        CPU can end them, neither happens inside a slice, and the state repeats every period. */
@@ -123,7 +111,51 @@ int lw_recomp_execute(int cpu, int num_cycles)
             if (k > 0) { REG_D[0] = (REG_D[0] & 0xffff0000u) | (u16)(d - k); num_cycles -= k * 70; }
         }
     }
+#else
+    (void)cpu;
 #endif
+    return num_cycles;
+}
+
+int lw_recomp_execute(int cpu, int num_cycles)
+{
+#if !defined(LW_RECOMP) && defined(LW_IDLE_SKIP)
+    /* interpreter only: Musashi's loop, with the same waiting-loop skips as the recompiled code */
+    uint h0 = ~0u;
+    if (lw_game == GAME_SGUNNER) h0 = cpu ? 0x108a : 0x33c8;
+    else if (lw_game == GAME_SGUNNER2) h0 = cpu ? 0x1082 : 0x1288;
+    else if (lw_game == GAME_BURNFORC) h0 = cpu ? 0x148e : 0x3cb0;
+    if (RESET_CYCLES) { int rc = RESET_CYCLES; RESET_CYCLES = 0; num_cycles -= rc; if (num_cycles <= 0) return rc; }
+    num_cycles = lw_skip(cpu, num_cycles);
+    SET_CYCLES(num_cycles);
+    m68ki_initial_cycles = num_cycles;
+    m68ki_check_interrupts();
+    if (!CPU_STOPPED) {
+        do {
+            if (REG_PC == h0) lw_idle(cpu, h0);
+            REG_PPC = REG_PC;
+            REG_IR = m68ki_read_imm_16();
+            m68ki_instruction_jump_table[REG_IR]();
+            USE_CYCLES(CYC_INSTRUCTION[REG_IR]);
+        } while (GET_CYCLES() > 0);
+        REG_PPC = REG_PC;
+    } else
+        SET_CYCLES(0);
+    return m68ki_initial_cycles - GET_CYCLES();
+#elif !defined(LW_RECOMP)
+    (void)cpu;
+    return lw_interp_execute(num_cycles);
+#else
+    if (!lw_recomp_enabled) return lw_interp_execute(num_cycles);
+    int (*const *tab)(void) = cpu ? lw_rc_slave_chunks : lw_rc_master_chunks;
+
+    if (RESET_CYCLES) {
+        int rc = RESET_CYCLES;
+        RESET_CYCLES = 0;
+        num_cycles -= rc;
+        if (num_cycles <= 0) return rc;
+    }
+    num_cycles = lw_skip(cpu, num_cycles);
     SET_CYCLES(num_cycles);
     m68ki_initial_cycles = num_cycles;
     m68ki_check_interrupts();
